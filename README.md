@@ -1,6 +1,6 @@
 # DATA 440: Automation & Workflows
 
-Coursework and projects for DATA 440 at William & Mary.
+Coursework and projects for DATA440-14-F26 at William & Mary.
 
 ## Environment
 
