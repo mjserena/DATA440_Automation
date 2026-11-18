@@ -2,20 +2,17 @@
 # coding: utf-8
 
 # Contactless Smart-Card Explorer
-# This program uses a contactless compatible reader to discover a payment card’s 
-# applications, select one, and inspect its data. 
-# It then supplies example terminal data to GET PROCESSING OPTIONS (GPO) and 
+# This program uses a contactless compatible reader to discover a payment card’s
+# applications, select one, and inspect its data.
+# It then supplies example terminal data to GET PROCESSING OPTIONS (GPO) and
 # displays the returned processing information and record locations. I
 # It does not read those records or implement a complete payment transaction.
-# Run the code in order with the reader connected. 
-# Later code depends on earlier results and do not always stop automatically after a failed step; 
+# Run the code in order with the reader connected.
+# Later code depends on earlier results and do not always stop automatically after a failed step;
 # check the displayed statuses before continuing.
 #  Re-running only part of the notebook can reuse older variables.
 
-from src.log_reader import (
-    read_log, 
-    list_logs
-)
+
 from src.tlv_decoder import (
     DOL_NAMES,
     find_tag,
@@ -28,27 +25,17 @@ from src.tlv_decoder import (
     explain_gpo,
     parse_track2,
 )
-import smartcard.System
-import smartcard.sw
-from smartcard.sw.ISO7816_4ErrorChecker import ISO7816_4ErrorChecker
-from smartcard.sw.SWExceptions import SWException
 
 from smartcard.System import readers
 from smartcard.CardRequest import CardRequest
-from smartcard.CardType import AnyCardType
 from smartcard.Exceptions import CardRequestTimeoutException
 from smartcard.util import toHexString
 from smartcard.scard import SCARD_LEAVE_CARD
+
 from ber_tlv.tlv import Tlv
 
-from dash import Dash, html, dcc
-
 import sys
-import time
-import datetime
 from datetime import datetime as dt
-import os
-import inspect
 import json
 from pathlib import Path
 
@@ -141,10 +128,13 @@ write_log("event", {"card_ATR": card_ATR})
 
 
 # Select the contactless payment directory
-# An **Application Protocol Data Unit (APDU)** is a command or response message used in card communication. Here the notebook sends SELECT for `2PAY.SYS.DDF01`, the Proximity Payment System Environment (PPSE), to discover advertised payment applications.
-# The code prints the outgoing command, response data, and status bytes. 
-# `90 00` is the expected success status. 
-# The response data is stored in `ppse_response`, 
+# An **Application Protocol Data Unit (APDU)** is a command or response message
+# used in card communication.
+# Here the notebook sends SELECT for `2PAY.SYS.DDF01`,
+# the Proximity Payment System Environment (PPSE), to discover advertised payment applications.
+# The code prints the outgoing command, response data, and status bytes.
+# `90 00` is the expected success status.
+# The response data is stored in `ppse_response`,
 # separately from `status_byte_1` and `status_byte_2`.
 # The table below explains this SELECT command.
 
@@ -168,7 +158,7 @@ def transmit(apdu):
     resp, status_byte_1, status_byte_2 = cardservice.connection.transmit(apdu)
     # APDU response
     write_log("response", {
-        "response": toHexString(resp),
+        "received": toHexString(resp),
         "sw1": hex(status_byte_1),
         "sw2": hex(status_byte_2)
     })
@@ -178,7 +168,7 @@ def transmit(apdu):
         write_log("command", {"transmit": toHexString(apdu_retry)})
         resp, status_byte_1, status_byte_2 = cardservice.connection.transmit(apdu_retry)
         write_log("response", {
-            "response": toHexString(resp),
+            "received": toHexString(resp),
             "sw1": hex(status_byte_1),
             "sw2": hex(status_byte_2)
         })
@@ -192,7 +182,7 @@ def transmit(apdu):
 
         resp, status_byte_1, status_byte_2 = cardservice.connection.transmit(get_response)
         write_log("response", {
-            "response": toHexString(resp),
+            "received": toHexString(resp),
             "sw1": hex(status_byte_1),
             "sw2": hex(status_byte_2)
         })
@@ -202,11 +192,11 @@ def transmit(apdu):
     return data, status_byte_1, status_byte_2
 
 
-# APDU stands for Application Protocol Data Unit. 
-# It’s the standard message format for talking to a smart card. 
+# APDU stands for Application Protocol Data Unit.
+# It’s the standard message format for talking to a smart card.
 # one APDU is one message, and the card’s reply is another.
 
-# Smart cards work on a strict question-and-answer basis. The card never sends anything on its own. 
+# Smart cards work on a strict question-and-answer basis. The card never sends anything on its own.
 # The program sends a command APDU, the card does the work, and it sends back a response APDU.
 
 # Encode the directory name as the SELECT command data.
@@ -224,7 +214,8 @@ print()
 print(f"Status: {status_byte_1:02X} {status_byte_2:02X}")
 
 
-# **PPSE response structure** (contactless `2PAY.SYS.DDF01`). Tags marked optional may be absent depending on the card.
+# **PPSE response structure** (contactless `2PAY.SYS.DDF01`).
+# Tags marked optional may be absent depending on the card.
 # ```text
 # 6F  File Control Information (FCI) Template
 # ├─ 84  DF Name ("2PAY.SYS.DDF01")
@@ -239,17 +230,17 @@ print(f"Status: {status_byte_1:02X} {status_byte_2:02X}")
 # ```
 
 # Find the applications in the directory response
-# Card responses use **Tag-Length-Value (TLV)** encoding. 
-# The parser represents constructed fields as nested lists of tag/value pairs similar 
-# to a Python dictionary. The next two helpers walk those lists: 
-# - `find_tag` returns the first matching value or `None`, while 
+# Card responses use **Tag-Length-Value (TLV)** encoding.
+# The parser represents constructed fields as nested lists of tag/value pairs similar
+# to a Python dictionary. The next two helpers walk those lists:
+# - `find_tag` returns the first matching value or `None`, while
 # - `find_all` returns all matches.
 # After a successful PPSE SELECT, the following cell finds application templates (`61`)
-#  and prints each application’s AID (`4F`), label (`50`), and priority number 
-# (the low four bits of `87`). It assumes each application has an AID; missing labels 
+#  and prints each application’s AID (`4F`), label (`50`), and priority number
+# (the low four bits of `87`). It assumes each application has an AID; missing labels
 # and priorities are displayed as dashes.
-# `status_byte_1` and `status_byte_2` together, the two bytes form the status word. 
-# If SELECT does not return `90 00`, the application list is cleared. 
+# `status_byte_1` and `status_byte_2` together, the two bytes form the status word.
+# If SELECT does not return `90 00`, the application list is cleared.
 # The failure message does not establish the precise reason for the unsuccessful SELECT.
 
 
@@ -260,7 +251,7 @@ if (status_byte_1, status_byte_2) == (0x90, 0x00):
     ppse_tlv = Tlv.parse(bytes(ppse_response))
     # Find all the Application Templates
     # one entry per application
-    apps = find_all(ppse_tlv, 0x61)      
+    apps = find_all(ppse_tlv, 0x61)
 
     # Are there any Application Templates?
     if not apps:
@@ -285,15 +276,15 @@ if (status_byte_1, status_byte_2) != (0x90, 0x00):
 
 
 # Choose and select an application
-# The program selects the application with the lowest priority number from 1–15. 
-# A missing or zero priority receives the ranking value `16`, so it sorts after 
+# The program selects the application with the lowest priority number from 1–15.
+# A missing or zero priority receives the ranking value `16`, so it sorts after
 # explicitly ranked applications. Ties retain the first listed application. T
 # his simplified policy uses only the low four bits of tag `87`.
-# The next cells send SELECT using the chosen AID and store its data in 
-# `app_select_response`. The earlier `ppse_response` remains separate, 
-# while `status_byte_1` and `status_byte_2` are overwritten. 
+# The next cells send SELECT using the chosen AID and store its data in
+# `app_select_response`. The earlier `ppse_response` remains separate,
+# while `status_byte_1` and `status_byte_2` are overwritten.
 # If there are no applications, the code prints “Nothing to select.”
-# Check for `90 00` and response data before continuing: the later parsing cell 
+# Check for `90 00` and response data before continuing: the later parsing cell
 # does not enforce that check.
 
 
@@ -322,8 +313,8 @@ else:
 
 
 # Inspect the application’s SELECT response
-# `Tlv.parse` converts `app_select_response` into nested tag/value items. 
-# print(app_select_tlv) displays the parsed Python structure. The recursive helper 
+# `Tlv.parse` converts `app_select_response` into nested tag/value items.
+# print(app_select_tlv) displays the parsed Python structure. The recursive helper
 # print_tlv displays an indented tree with hexadecimal leaf values.
 # The program inspects data already in memory and send no card commands.
 
@@ -340,10 +331,10 @@ print_tlv(app_select_tlv)
 
 
 # Locate the requested terminal data (PDOL)
-# Tag `9F38` identifies the **Processing Options Data Object List (PDOL)**. 
-# It describes the terminal data the application requests for GPO: an ordered 
+# Tag `9F38` identifies the **Processing Options Data Object List (PDOL)**.
+# It describes the terminal data the application requests for GPO: an ordered
 # list of tags and required byte lengths, rather than the values themselves.
-# The next display prints the raw PDOL in hexadecimal, or “No PDOL found” 
+# The next display prints the raw PDOL in hexadecimal, or “No PDOL found”
 # if the tag is absent. The following steps decode this list and use it to construct the requested data.
 
 
@@ -358,10 +349,10 @@ else:
 
 
 # ### Decode the PDOL entries
-# `parse_dol` reads each tag (including multi-byte tags) and its one-byte requested length. 
+# `parse_dol` reads each tag (including multi-byte tags) and its one-byte requested length.
 # It assumes well-formed input and does not check for truncated entries.
-# The next display uses a partial name dictionary, so “Unknown” means that a 
-# descriptive name is unavailable in that dictionary. It prints the requested lengths 
+# The next display uses a partial name dictionary, so “Unknown” means that a
+# descriptive name is unavailable in that dictionary. It prints the requested lengths
 # and their sum. An absent or empty PDOL produces an empty list and a total of zero.
 
 
@@ -377,19 +368,28 @@ print("Total PDOL data length:", sum(length for _, length in pdol_items))
 
 
 # Build terminal values and send GPO
-# The next cell defines example values: 
-# TTQ `36 00 00 00`, 
-# USD 1.00 authorised amount, 
-# zero other amount, 
-# USA/USD codes, 
-# an all-zero TVR, 
-# the execution computer’s current date, 
-# purchase transaction type, 
-# and four random bytes. 
-# These values are supplied by the notebook; they are not read from the card or evidence that verification checks were performed.
-# `build_dol_data` concatenates values in PDOL order, without individual tags or lengths. Unknown tags receive zeros. Short values are left-padded with zeros, and long values retain their rightmost bytes; this is generic byte adjustment rather than field-specific validation.
-# The data is wrapped in template `83` and sent with GET PROCESSING OPTIONS (`80 A8`). With no requested values, the template is `83 00`. This construction assumes lengths that fit its one-byte encoding.
-# The `transmit` helper retries the initial command once on `6C` (corrected expected response length), then follows `61` statuses with GET RESPONSE commands and joins their data. It does not separately handle `6C` during that loop. Earlier SELECT commands bypass this helper. 
+# The next cell defines example values:
+#   TTQ `36 00 00 00`,
+#   USD 1.00 authorised amount,
+#   zero other amount,
+#   USA/USD codes,
+#   an all-zero TVR,
+#   the execution computer’s current date,
+#   purchase transaction type,
+#   and four random bytes.
+# These values are supplied by the program/terminal;
+# they are not read from the card or evidence that verification checks were performed.
+# `build_dol_data` concatenates values in PDOL order,
+# without individual tags or lengths.
+# Unknown tags receive zeros.
+# Short values are left-padded with zeros, and long values retain their rightmost bytes;
+# this is generic byte adjustment rather than field-specific validation.
+# The data is wrapped in template `83` and sent with GET PROCESSING OPTIONS (`80 A8`).
+# With no requested values, the template is `83 00`.
+# This construction assumes lengths that fit its one-byte encoding.
+# The `transmit` helper retries the initial command once on `6C` (corrected expected response length),
+# then follows `61` statuses with GET RESPONSE commands and joins their data.
+# It does not separately handle `6C` during that loop. Earlier SELECT commands bypass this helper.
 # There are three helper functions:
 # - terminal_values
 # - build_dol_data
@@ -411,10 +411,14 @@ print(f"Status:   {status_byte_1:02X} {status_byte_2:02X}")
 
 
 # Interpret the processing-options response
-# If the GPO command receives a status `90 00`, the next step is to parse the GPO response. 
-# In template `80`, the first two value bytes hold the **Application Interchange Profile (AIP)** and the remainder holds the **Application File Locator (AFL)**. 
+# If the GPO command receives a status `90 00`, the next step is to parse the GPO response.
+# In template `80`, the first two value bytes hold the **Application Interchange Profile (AIP)**
+# and the remainder holds the **Application File Locator (AFL)**.
 # In template `77`, the code finds them under tags `82` and `94`.
-# The AIP is displayed as hexadecimal. Each four-byte AFL entry gives a short file identifier (SFI), first and last record numbers, and a count of records used for offline data authentication. The code extracts the SFI by shifting the first byte right by three and prints these references; it assumes complete four-byte entries.
+# The AIP is displayed as hexadecimal. Each four-byte AFL entry gives a short file identifier (SFI),
+# first and last record numbers, and a count of records used for offline data authentication.
+# The code extracts the SFI by shifting the first byte right by three and prints these references;
+# it assumes complete four-byte entries.
 
 
 if (status_byte_1, status_byte_2) == (0x90, 0x00):
@@ -526,7 +530,7 @@ f.close()
 #         │   └── 87  Application priority indicator (if present)
 #         └── 61  Additional application template, if present
 # ```
-# The PPSE label inside each `61` template describes that application. 
+# The PPSE label inside each `61` template describes that application.
 # Selecting its AID returns a separate application response.
 
 

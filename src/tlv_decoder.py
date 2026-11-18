@@ -48,11 +48,12 @@ def print_tlv(items, indent=0):
 
 
 # Decode the PDOL entries
-# `parse_dol` reads each tag (including multi-byte tags) and its one-byte requested length.
+# `parse_dol` reads each tag (including multi-byte tags) and
+# its one-byte requested length.
 # It assumes well-formed input and does not check for truncated entries.
-# The next display uses a partial name dictionary, 
-# so “Unknown” means that a descriptive name is unavailable in that dictionary. 
-# It prints the requested lengths and their sum. An absent or empty PDOL produces 
+# The next display uses a partial name dictionary,
+# so “Unknown” means that a descriptive name is unavailable in that dictionary.
+# It prints the requested lengths and their sum. An absent or empty PDOL produces
 # an empty list and a total of zero.
 
 
@@ -107,7 +108,7 @@ def terminal_values():
     """Values this 'terminal' supplies for each PDOL tag."""
     return {
         # Terminal Transaction Qualifiers (TTQ) (tag 9F66)
-        # Byte 1 (0x34): qVSDC, contact chip and online PIN supported, 
+        # Byte 1 (0x34): qVSDC, contact chip and online PIN supported,
         #                signature not supported.
         # Byte 2, bit 7 (mask 0x40): terminal requires CVM.
         # 0x00 = terminal does not require CVM for this transaction.
@@ -131,7 +132,7 @@ def terminal_values():
     }
 
 def show_ttq_values(terminal_values):
-    print("Terminal Transaction Qualifiers (TTQ) values.") 
+    print("Terminal Transaction Qualifiers (TTQ) values.")
     print("What the terminal supports, what the terminal requires. ")
     ttq = terminal_values[0x9F66]
     capabilities = [
@@ -155,20 +156,27 @@ def build_dol_data(dol_items):
         # Does the tag have a length of zero?
         # If so skip it
         if length == 0:
-            continue        
+            continue
         value = values.get(tag, bytes(length))     # unknown tags -> zero filled
         # For positive lengths, left-pad short values or retain the rightmost bytes.
-        if len(value) != length:                   
+        if len(value) != length:
             value = value.rjust(length, b"\x00")[-length:]
         out += value
     return out
 
 
 # Interpret the processing-options response
-# If the GPO command receives a status `90 00`, the next step is to parse the GPO response. 
-# In template `80`, the first two value bytes hold the **Application Interchange Profile (AIP)** and the remainder holds the **Application File Locator (AFL)**. 
+# If the GPO command receives a status `90 00`,
+# the next step is to parse the GPO response.
+# In template `80`, the first two value bytes hold the
+# **Application Interchange Profile (AIP)** and
+# the remainder holds the **Application File Locator (AFL)**.
 # In template `77`, the code finds them under tags `82` and `94`.
-# The AIP is displayed as hexadecimal. Each four-byte AFL entry gives a short file identifier (SFI), first and last record numbers, and a count of records used for offline data authentication. The code extracts the SFI by shifting the first byte right by three and prints these references; it assumes complete four-byte entries.
+# The AIP is displayed as hexadecimal. Each four-byte AFL entry gives a
+# short file identifier (SFI), first and last record numbers, and a count of records
+# used for offline data authentication. The code extracts the SFI by shifting
+# the first byte right by three and prints these references;
+# it assumes complete four-byte entries.
 
 
 def explain_gpo(gpo_tlv):
