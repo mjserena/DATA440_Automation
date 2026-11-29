@@ -98,9 +98,10 @@ DATA440_Automation/
 ├── uv.lock
 ├── README.md
 ├── assets/
-│   └── workflow.css
+│   └── card-terminal-interaction.svg
 ├── logs/
-│   └── log_YYYYDDD_HHMMSS.jsonl
+│   ├──  log_YYYYDDD_HHMMSS.jsonl
+│
 ├── notebooks/
 │   └── Smart_Card_Explorer.ipynb
 └── src/
