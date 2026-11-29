@@ -2,8 +2,16 @@
 from dash import Dash, html, dcc, dash_table
 from dash import Input, Output, callback
 
-from src.log_reader import list_logs, read_log, build_workflow
-from src.tlv_decoder import DOL_NAMES, find_tag, find_all, parse_dol
+from src.log_reader  import list_logs 
+from src.log_reader  import read_log 
+from src.log_reader  import build_workflow
+from src.log_reader  import get_application_label
+from src.tlv_decoder import DOL_NAMES
+from src.tlv_decoder import find_tag 
+from src.tlv_decoder import find_all 
+from src.tlv_decoder import parse_dol 
+from src.tlv_decoder import parse_track2
+
 from ber_tlv.tlv import Tlv
 
 
@@ -50,6 +58,21 @@ def serve_layout():
     # Get available log files
     log_files = list_logs()
 
+    # Add the application label to each displayed filename
+    log_filenames_aug = []
+
+    for filename in log_files:
+        records = read_log(filename)
+        application_label = get_application_label(records)
+
+        if application_label is not None:
+            display_text = f"{filename} — {application_label}"
+        else:
+            display_text = filename
+
+        log_filenames_aug.append({"label": display_text,"value": filename,})
+
+    
     # Initially select the most recent log file
     selected_log = None
 
@@ -60,19 +83,17 @@ def serve_layout():
     # Define application layout
     return html.Div([
 
-        html.H1(
-            "Smart Card Explorer",
-            style=HEADER_STYLE
-         ),
+        html.H1("Smart Card Explorer",style=HEADER_STYLE),
 
-        html.H2(
-            "Smart-Card Explorer — Contactless",
-            style={"textAlign": "center"}
-        ),
+        html.H2("Smart-Card Explorer — Contactless",style={"textAlign": "center"}),
 
-        dcc.Tabs(
-            id="main-tabs",
-            value="logs",
+        html.Img(
+            src=app.get_asset_url("card-terminal-interaction.svg"),
+            style={"width": "100%", "maxWidth": "1200px"},
+            alt="Commands and responses between a card and simulated terminal",),
+
+
+        dcc.Tabs(id="main-tabs",value="logs",
             children=[
 
                 dcc.Tab(
@@ -105,7 +126,10 @@ def serve_layout():
                     label="Card Data",
                     value="card-data",
                     style=TAB_STYLE,
-                    selected_style=SELECTED_TAB_STYLE
+                    selected_style=SELECTED_TAB_STYLE,
+                    children=[
+                        html.Div(id="card-data-details"),
+                    ],
                 ),
 
                 dcc.Tab(
@@ -135,7 +159,7 @@ def serve_layout():
 
                         dcc.Dropdown(
                             id="log-selector",
-                            options=log_files,
+                            options=log_filenames_aug,
                             value=selected_log,
                             clearable=False
                         ),
@@ -344,13 +368,22 @@ def decoded_table(headers, rows):
             **({"minWidth": "60px", "whiteSpace": "nowrap", "overflowWrap": "normal"}
                if header == "Tag" else
                {"minWidth": "300px", "whiteSpace": "nowrap", "overflowWrap": "normal"}
-               if header == "Field" else {}),
+               if header == "Field" else
+               {"minWidth": "64px", "whiteSpace": "nowrap", "overflowWrap": "normal"}
+               if header == "Bytes" else
+               {"minWidth": "140px", "whiteSpace": "normal", "overflowWrap": "normal"}
+               if header == "Recorded hex" else {}),
         }
         for header in headers
     ]
     return html.Table([
         html.Thead(html.Tr([
-            html.Th(header, style=column_styles[index])
+           html.Th(header, style={
+                **column_styles[index],
+                "whiteSpace": "nowrap",
+                "overflowWrap": "normal",
+                "wordBreak": "normal",
+                })
             for index, header in enumerate(headers)
         ])),
         html.Tbody([
@@ -460,6 +493,35 @@ def describe_select_aid(exchange):
     return content
 
 
+def decode_ttq(ttq):
+    """Decode four recorded TTQ bytes using Visa bit definitions.
+
+    Byte 1 bit 7 (0x40) is reserved, not the qVSDC flag.
+    Keep this decoder local so app.py does not depend on an older decoder
+    with shifted masks in src.tlv_decoder.
+    """
+    if len(ttq) != 4:
+        raise ValueError("Visa TTQ must contain exactly 4 bytes.")
+    definitions = (
+        (0, 0x80, "MSD supported"),
+        (0, 0x20, "qVSDC supported"),
+        (0, 0x10, "Contact chip supported"),
+        (0, 0x08, "Offline-only reader"),
+        (0, 0x04, "Online PIN supported"),
+        (0, 0x02, "Signature supported"),
+        (0, 0x01, "Offline data authentication for online authorizations supported"),
+        (1, 0x80, "Online cryptogram required"),
+        (1, 0x40, "CVM required"),
+        (1, 0x20, "Contact chip offline PIN supported"),
+        (2, 0x80, "Issuer update processing supported"),
+        (2, 0x40, "Consumer device CVM supported"),
+    )
+    return {
+        label: bool(ttq[byte] & mask)
+        for byte, mask, label in definitions
+    }
+
+
 def describe_terminal_value(tag, value, currency, visa):
     """Interpret selected recorded PDOL values, retaining raw bytes in the table."""
     digits = value.hex().upper()
@@ -479,23 +541,23 @@ def describe_terminal_value(tag, value, currency, visa):
         return "Terminal-generated unpredictable number used in card processing."
     if tag == 0x95:
         return "Terminal verification result flags supplied at this point."
-    if tag == 0x9F66 and visa and len(value) == 4:
-        flags = [
-            (0x20, "qVSDC"),
-            (0x10, "Contact chip"),
-            (0x04, "Online PIN"),
-            (0x02, "Signature"),
-        ]
-        meanings = [
-            f"{label}: {'supported' if value[0] & mask else 'not supported'}"
-            for mask, label in flags
-        ]
-        meanings.append(
-            "Terminal requires cardholder verification: "
-            + ("yes" if value[1] & 0x40 else "no")
-        )
-        return html.Ul([html.Li(text) for text in meanings])
+    if tag == 0x9F66 and visa:
+        return display_ttq(value)
     return DOL_NAMES.get(tag, "Recorded terminal data")
+
+def display_ttq(ttq):
+    """Render Visa TTQ in the template 83 Meaning cell beside its raw bytes."""
+    if len(ttq) != 4:
+        return html.P(
+            f"Cannot decode Visa TTQ: expected 4 bytes, recorded {len(ttq)}."
+        )
+    decoded = decode_ttq(ttq)
+    return html.Div([
+        html.Ul([
+            html.Li(f"{description}: {'Yes' if enabled else 'No'}")
+            for description, enabled in decoded.items()
+        ]),
+    ])
 
 
 def describe_gpo(exchange, selection):
@@ -746,6 +808,59 @@ def reader_details(records, filename):
         decoded_table(("Field", "Recorded information"), session_rows),
     ], className="exchange-panel")
 
+def card_data_details(steps):
+    for step in steps:
+        if step.get("kind") != "exchange":
+            continue
+
+        exchange = step["exchange"]
+        name = exchange.get("name", "")
+
+        if not (
+            name == "GET PROCESSING OPTIONS"
+            or name.startswith("READ RECORD")
+        ):
+            continue
+
+        if not successful_response(exchange):
+            continue
+
+        try:
+            response_tlv = Tlv.parse(
+                bytes.fromhex(exchange.get("receive", ""))
+            )
+
+            tag_57 = find_tag(response_tlv, 0x57)
+            if tag_57 is None:
+                continue
+
+            track2 = parse_track2(tag_57)
+
+        except (ValueError, IndexError) as exc:
+            return html.P(f"Cannot decode card data: {exc}")
+
+        pan = track2["PAN"]
+        masked_pan = "*" * max(0, len(pan) - 4) + pan[-4:]
+        expiration = track2["Expiration"]
+
+        return html.Div([
+            html.H3("Card Data"),
+            html.P(f"Source: {name} — tag 57"),
+            decoded_table(
+                ("Field", "Value"),
+                [
+                    ("Account number", masked_pan),
+                    ("Expiration (YY/MM)",
+                     f"{expiration[:2]}/{expiration[2:]}"),
+                    ("Service code", track2["Service Code"]),
+                ],
+            ),
+        ])
+
+    return html.P(
+        "No Track 2 Equivalent Data (tag 57) was found "
+        "in the recorded GPO or READ RECORD responses."
+    )
 
 @callback(
     Output("log-table", "data"),
@@ -754,15 +869,24 @@ def reader_details(records, filename):
     Output("workflow-selector", "value"),
     Output("workflow-session", "children"),
     Output("reader-details", "children"),
+    Output("card-data-details", "children"),
     Input("log-selector", "value"),
 )
 def load_session(filename):
     if not filename:
         return (
-            [], [], [], None, "Select a recording in Logs.",
-            html.P("Select a recording in Logs to view its reader information."),
+            [],                         # 1: log-table
+            [],                         # 2: workflow-data
+            [],                         # 3: workflow-selector options
+            None,                       # 4: workflow-selector value
+            "Select a recording in Logs.",  # 5: workflow-session
+            html.P(                     # 6: reader-details
+                "Select a recording in Logs to view its reader information."
+            ),
+            html.P(                     # 7: card-data-details
+                "Select a recording in Logs to view card data."
+            ),
         )
-
     records = read_log(filename)
     steps = build_workflow(records)
     options = [
@@ -780,9 +904,15 @@ def load_session(filename):
         (i for i, step in enumerate(steps) if step["kind"] == "exchange"),
         0 if steps else None,
     )
+
     return (
-        format_records(records), steps, options, selected, filename,
+        format_records(records),
+        steps,
+        options,
+        selected,
+        filename,
         reader_details(records, filename),
+        card_data_details(steps),
     )
 
 

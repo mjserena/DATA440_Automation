@@ -217,21 +217,60 @@ def explain_gpo(gpo_tlv):
               bool(byte2 & 0x80))
         print("    These are verification flags, not a CVM List.")
 
+
+def decode_ttq(ttq):
+    """Decode Visa Terminal Transaction Qualifiers (tag 9F66)."""
+
+    if len(ttq) != 4:
+        raise ValueError("TTQ must contain exactly 4 bytes")
+
+    definitions = [
+        (0, 0x80, "MSD supported"),
+        (0, 0x40, "qVSDC supported"),
+        (0, 0x20, "Contact chip supported"),
+        (0, 0x10, "Offline-only reader"),
+        (0, 0x08, "Online PIN supported"),
+        (0, 0x04, "Signature supported"),
+        (0, 0x01, "Offline data authentication supported"),
+        (1, 0x80, "Online cryptogram required"),
+        (1, 0x40, "CVM required"),
+        (1, 0x20, "Contact chip offline PIN supported"),
+        (2, 0x80, "Issuer update processing supported"),
+        (2, 0x40, "Consumer device CVM supported"),
+    ]
+
+    return {
+        description: bool(ttq[byte] & mask)
+        for byte, mask, description in definitions
+    }
+
+
 def parse_track2(data):
+    """Parse tag 57: Track 2 Equivalent Data."""
     track2 = data.hex().upper()
+
+    # Remove the optional trailing padding nibble.
+    if track2.endswith("F"):
+        track2 = track2[:-1]
+
     pan, separator, remainder = track2.partition("D")
 
-    if not separator:
-        raise ValueError("Track 2 data is missing the D separator")
+    if (
+        not separator
+        or not pan.isdigit()
+        or not 1 <= len(pan) <= 19
+        or len(remainder) < 7
+        or not remainder.isdigit()
+    ):
+        raise ValueError("Malformed Track 2 Equivalent Data (tag 57).")
 
-    # The first seven digits after D are the expiration (YYMM) and service code.
-    if len(remainder) < 7 or not remainder[:7].isdigit():
-        raise ValueError("Track 2 data requires four expiration digits "
-                         "and three service-code digits after the D separator")
+    expiration = remainder[:4]
+    if not 1 <= int(expiration[2:4]) <= 12:
+        raise ValueError("Invalid expiration month in tag 57.")
 
     return {
         "PAN": pan,
-        "Expiration": remainder[:4],
+        "Expiration": expiration,  # YYMM
         "Service Code": remainder[4:7],
-        "Discretionary Data": remainder[7:].rstrip("F"),
+        "Discretionary Data": remainder[7:],
     }

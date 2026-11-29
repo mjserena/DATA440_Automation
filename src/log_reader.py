@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-
+from ber_tlv.tlv import Tlv
+from src.tlv_decoder import find_tag
+    
 def list_logs():
     filenames = []
 
@@ -38,6 +40,9 @@ def get_exchange_name(transmit):
     if command[:4] == bytes.fromhex("80 A8 00 00"):
         return "GET PROCESSING OPTIONS"
 
+    if command[:2] == bytes.fromhex("00 B2"):
+        return "READ RECORD"
+
     return "Other command"
 
 def build_exchanges(records):
@@ -63,6 +68,30 @@ def build_exchanges(records):
 
     return exchanges
 
+def get_application_label(records):
+    """Return the first successfully selected application's label."""
+    for step in build_workflow(records):
+        if step.get("kind") != "exchange":
+            continue
+
+        exchange = step["exchange"]
+        if exchange.get("name") != "SELECT AID":
+            continue
+
+        status = (
+            int(exchange["sw1"], 16),
+            int(exchange["sw2"], 16),
+        )
+        if status != (0x90, 0x00):
+            continue
+
+        items = Tlv.parse(bytes.fromhex(exchange["receive"]))
+        label = find_tag(items, 0x50)
+
+        if label:
+            return label.decode("ascii", errors="replace").strip()
+
+    return None
 
 def build_workflow(records):
     """Combine recorded card events and completed exchanges in time order."""

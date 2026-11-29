@@ -82,6 +82,9 @@ log_file_path = Path("logs") / log_file_name
 f = open(log_file_path, "w", encoding="utf-8")
 write_log("event", {"message": "Program started"})
 
+print()
+print("Smart Card Explorer — Starting a merchant terminal <-> card interaction")
+print()
 reader_list = readers()
 
 if not reader_list:
@@ -98,13 +101,18 @@ for i, reader in enumerate(reader_list):
 # Select the reader
 reader_index = 0
 selected_reader = reader_list[reader_index]
-
+print()
 print("Selected reader:", selected_reader)
 
 write_log("event", {
     "message": "Reader selected",
     "reader": str(selected_reader),
 })
+print()
+print("Place your card or payment device on the reader.")
+print("Keep it in place until session finishes.")
+print("Waiting up to 5 minutes for a card...")
+print()
 try:
     cardservice = CardRequest(
         timeout=300,
@@ -116,15 +124,17 @@ except CardRequestTimeoutException:
     write_log({"error": message})
     raise RuntimeError(message)
 
-print("Card_detected")
+print("Card detected. Reading application information...")
 # Card detected
 write_log("event", {"message": "Card detected"})
 
 cardservice.connection.connect(disposition=SCARD_LEAVE_CARD)
 card_ATR = toHexString(cardservice.connection.getATR())
+
 print(f"Card_ATR: {card_ATR}")
 # ATR received
 write_log("event", {"card_ATR": card_ATR})
+
 
 
 # Select the contactless payment directory
@@ -430,11 +440,10 @@ else:
         f"GPO failed: {status_byte_1:02X} {status_byte_2:02X}"
     )
 
-
 show_ttq_values(terminal_values())
 
-
 template = gpo_tlv[0][0]
+
 if template == 0x80:                           # Format 1
     raw = gpo_tlv[0][1]
     aip, afl = raw[:2], raw[2:]
@@ -450,46 +459,61 @@ if aip:
 
 if afl:
     print("AFL entries (records to read next):")
+
     for i in range(0, len(afl), 4):
         sfi = afl[i] >> 3
         first, last, oda = afl[i + 1:i + 4]
+
         print(
             f"  SFI {sfi}, records {first}-{last}, "
             f"{oda} used for offline data auth"
         )
+
+        # Read every record identified by this AFL entry.
+        for record_number in range(first, last + 1):
+            print()
+            print(
+                f"Issue READ RECORD to SFI {sfi}, "
+                f"record {record_number}"
+            )
+
+            read_record_apdu = [
+                0x00,
+                0xB2,
+                record_number,
+                (sfi << 3) | 0x04,
+                0x00,
+            ]
+
+            record_response, status_byte_1, status_byte_2 = transmit(
+                read_record_apdu
+            )
+
+            print(
+                f"Status: {status_byte_1:02X} "
+                f"{status_byte_2:02X}"
+            )
+
+            if (status_byte_1, status_byte_2) == (0x90, 0x00):
+                record_tlv = Tlv.parse(bytes(record_response))
+                print_tlv(record_tlv)
+
+                cvm_list = find_tag(record_tlv, 0x8E)
+                if cvm_list is not None:
+                    print("CVM List:", cvm_list.hex(" ").upper())
+                else:
+                    print("This record does not contain a CVM List.")
+            else:
+                print(
+                    f"READ RECORD failed: "
+                    f"{status_byte_1:02X} {status_byte_2:02X}"
+                )
 else:
     print("No AFL returned; no application records identified for reading.")
-    sfi = None
-
-
-# Example address—not a known location of the CVM List.
-if sfi != None:
-
-    for record_number in range(first, last+1):
-        print()
-        print(f"Issue read record to SFI {sfi} record_number {record_number}")
-        read_record_apdu = [
-            0x00, 0xB2, record_number, (sfi << 3) | 0x04, 0x00
-        ]
-
-        record_response, status_byte_1, status_byte_2 = transmit(read_record_apdu)
-        print(f"status byte 1 {hex(status_byte_1)}, status byte 2 {hex(status_byte_2)}")
-        if (status_byte_1, status_byte_2) == (0x90, 0x00):
-            record_tlv = Tlv.parse(bytes(record_response))
-            print_tlv(record_tlv)
-
-            cvm_list = find_tag(record_tlv, 0x8E)
-            if cvm_list is not None:
-                print("CVM List:", cvm_list.hex(" ").upper())
-            else:
-                print("This record does not contain a CVM List.")
-        else:
-            print(f"READ RECORD failed: {status_byte_1:02X} {status_byte_2:02X}")
 
 
 # Tag 57 - Track 2 Data
 tag_57 = find_tag(gpo_tlv, 0x57)
-
 
 if tag_57 != None:
     track2 = parse_track2(tag_57)
@@ -500,6 +524,15 @@ if tag_57 != None:
 
 write_log("event", {"message": "Program ended"})
 f.close()
+print()
+print("Interaction complete. You may remove your card.")
+
+print(f"Interaction saved to: {log_file_name}")
+
+print("To view this interaction from a log run this command:\n uv run python app.py")
+print()
+print("If Explorer is already open, refresh the page.")
+print(f"Select {log_file_name} in the Logs tab.")
 
 
 # Reference: response hierarchies

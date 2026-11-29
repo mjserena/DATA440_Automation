@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title description">
+  <title id="title">How a card and a simulated merchant terminal interact</title>
+  <desc id="description">A contactless card on the left and a terminal on the right. The terminal sends commands to the card; the card returns responses. Three animated stages illustrate selecting an application, getting processing options, and reading records when requested.</desc>
+  <!-- Editable vector artwork. Change colors here and text in the labeled groups below. -->
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #172B4D; }
+    .muted { fill: #52647D; }
+    .command { stroke: #1769D2; }
+    .response { stroke: #00877D; }
+    .stage { opacity: 0; animation: stage 18s infinite; }
+    .stage-one { animation-delay: 0s; }
+    .stage-two { animation-delay: 6s; }
+    .stage-three { animation-delay: 12s; }
+    .command-pulse { animation: commandPulse 6s infinite; }
+    .response-pulse { animation: responsePulse 6s infinite; }
+    @keyframes stage { 0%, 31% { opacity: 1; } 33.333%, 100% { opacity: 0; } }
+    @keyframes commandPulse { 0%, 45% { opacity: 1; } 50%, 95% { opacity: .25; } 100% { opacity: 1; } }
+    @keyframes responsePulse { 0%, 45% { opacity: .25; } 50%, 95% { opacity: 1; } 100% { opacity: .25; } }
+    @media (prefers-reduced-motion: reduce) {
+      .stage, .command-pulse, .response-pulse { animation: none; }
+      .stage-one, .command-pulse, .response-pulse { opacity: 1; }
+    }
+
+    .stage { animation: none; opacity: 0; }
+    .stage-one { opacity: 1; }
+    .command-pulse, .response-pulse { animation: none; opacity: 1; }
+  </style>
+  <defs>
+    <marker id="blue-arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#1769D2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="teal-arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#00877D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect width="1200" height="680" rx="24" fill="#F4F7FB"/>
+  <text x="60" y="62" font-size="14" font-weight="700" letter-spacing="2" class="muted">SMART CARD EXPLORER</text>
+  <text x="60" y="110" font-size="34" font-weight="700">A command. A response. An interaction.</text>
+  <text x="60" y="146" font-size="18" class="muted">The terminal initiates each exchange; the card returns data and status.</text>
+
+  <!-- CARD: generic artwork, with no personal or account information. -->
+  <g id="card">
+    <rect x="62" y="246" width="280" height="180" rx="20" fill="#172B4D"/>
+    <path d="M220 246 H322 Q342 246 342 266 V426 H290 Z" fill="#254773"/>
+    <text x="86" y="280" font-size="13" font-weight="700" style="fill:#C5D8F1" letter-spacing="1">CONTACTLESS</text>
+    <rect x="87" y="306" width="49" height="39" rx="7" fill="#DEC487"/>
+    <path d="M103 306 V345 M120 306 V345 M87 319 H136 M87 332 H136" stroke="#9C824D" fill="none"/>
+    <g fill="none" stroke="#E2EDF9" stroke-width="3" stroke-linecap="round">
+      <path d="M274 304 Q285 318 274 332"/><path d="M284 298 Q301 318 284 338"/><path d="M294 292 Q317 318 294 344"/>
+    </g>
+    <text x="86" y="392" font-size="21" font-weight="700" style="fill:white">Payment card</text>
+    <text x="202" y="473" text-anchor="middle" font-size="23" font-weight="700">Card</text>
+    <text x="202" y="501" text-anchor="middle" font-size="16" class="muted">Returns application data</text>
+  </g>
+
+  <!-- TERMINAL: represents the software and reader together. -->
+  <g id="terminal">
+    <rect x="913" y="205" width="190" height="232" rx="25" fill="#172B4D"/>
+    <rect x="930" y="225" width="156" height="91" rx="10" fill="#E7F3F3"/>
+    <circle cx="1008" cy="246" r="5" fill="#00877D"/>
+    <text x="1008" y="274" text-anchor="middle" font-size="16" font-weight="700">Smart Card</text>
+    <text x="1008" y="296" text-anchor="middle" font-size="16" font-weight="700">Explorer</text>
+    <g fill="#526C8F">
+      <rect x="942" y="333" width="35" height="18" rx="5"/><rect x="991" y="333" width="35" height="18" rx="5"/><rect x="1040" y="333" width="35" height="18" rx="5"/>
+      <rect x="942" y="361" width="35" height="18" rx="5"/><rect x="991" y="361" width="35" height="18" rx="5"/><rect x="1040" y="361" width="35" height="18" rx="5"/>
+      <rect x="942" y="389" width="35" height="18" rx="5"/><rect x="991" y="389" width="35" height="18" rx="5"/>
+    </g>
+    <rect x="1040" y="389" width="35" height="18" rx="5" fill="#00A697"/>
+    <text x="1008" y="473" text-anchor="middle" font-size="22" font-weight="700">Simulated terminal</text>
+    <text x="1008" y="501" text-anchor="middle" font-size="16" class="muted">Python application + card reader</text>
+  </g>
+
+  <!-- Commands travel RIGHT to LEFT; responses travel LEFT to RIGHT. -->
+  <g id="exchange-arrows">
+    <text x="618" y="229" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="2" style="fill:#1769D2">COMMAND · TERMINAL TO CARD</text>
+    <path d="M866 285 H377" fill="none" stroke-width="5" class="command command-pulse" marker-end="url(#blue-arrow)"/>
+    <path d="M373 370 H862" fill="none" stroke-width="5" class="response response-pulse" marker-end="url(#teal-arrow)"/>
+    <text x="618" y="424" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="2" style="fill:#00877D">RESPONSE · CARD TO TERMINAL</text>
+  </g>
+  <!-- Three six-second stages. Each stage highlights command, then response. -->
+  <g id="select-application" class="stage stage-one">
+    <text x="618" y="263" text-anchor="middle" font-size="23" font-weight="700">Select application</text>
+    <text x="618" y="404" text-anchor="middle" font-size="21">Application information + status</text>
+    <text x="600" y="575" text-anchor="middle" font-size="19" font-weight="700">1 / 3 · Select the payment application</text>
+  </g>
+  <g id="processing-options" class="stage stage-two">
+    <text x="618" y="263" text-anchor="middle" font-size="23" font-weight="700">Get processing options</text>
+    <text x="618" y="404" text-anchor="middle" font-size="21">Processing information + status</text>
+    <text x="600" y="575" text-anchor="middle" font-size="19" font-weight="700">2 / 3 · Discover how processing should proceed</text>
+  </g>
+  <g id="read-record" class="stage stage-three">
+    <text x="618" y="263" text-anchor="middle" font-size="23" font-weight="700">Read record</text>
+    <text x="618" y="404" text-anchor="middle" font-size="21">Requested card data + status</text>
+    <text x="600" y="575" text-anchor="middle" font-size="19" font-weight="700">3 / 3 · Read each record identified by the card, if any</text>
+  </g>
+  <line x1="60" y1="535" x2="1140" y2="535" stroke="#D7E1ED"/>
+  <text x="600" y="612" text-anchor="middle" font-size="16" class="muted">Illustrative sequence · Not a live interaction</text>
+  <text x="600" y="643" text-anchor="middle" font-size="16" class="muted">Select an interaction log in Logs, then explore its exchanges in Communication.</text>
+</svg>
