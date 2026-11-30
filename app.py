@@ -92,7 +92,6 @@ def serve_layout():
             style={"width": "100%", "maxWidth": "1200px"},
             alt="Commands and responses between a card and simulated terminal",),
 
-
         dcc.Tabs(id="main-tabs",value="logs",
             children=[
 
