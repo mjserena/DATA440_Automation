@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 
 from ber_tlv.tlv import Tlv
-from src.tlv_decoder import find_tag
-    
+from src.decoder import find_tag
+from src.decoder import successful_response
+
 def list_logs():
     filenames = []
 
@@ -11,7 +12,7 @@ def list_logs():
 
     for file in files:
         filenames.append(file.name)
-    print(f"filenames {filenames}")
+
     return filenames
 
 
@@ -78,11 +79,7 @@ def get_application_label(records):
         if exchange.get("name") != "SELECT AID":
             continue
 
-        status = (
-            int(exchange["sw1"], 16),
-            int(exchange["sw2"], 16),
-        )
-        if status != (0x90, 0x00):
+        if not successful_response(exchange):
             continue
 
         items = Tlv.parse(bytes.fromhex(exchange["receive"]))
@@ -90,6 +87,20 @@ def get_application_label(records):
 
         if label:
             return label.decode("ascii", errors="replace").strip()
+
+    return None
+
+
+def get_log_description(records):
+    """
+    Return the optional user-defined description from the log records.
+    Returns None if no description is found.
+    """
+    for record in records:
+        if record.get("type") == "metadata":
+            description = record.get("description", "").strip()
+            if description:
+                return description
 
     return None
 
@@ -138,3 +149,43 @@ def build_workflow(records):
                     "message": "The recording contains a session-end event.",
                 })
     return sorted(steps, key=lambda step: step["ts"])
+
+
+def extract_reader_details(records):
+    """Return reader names, card detection, ATR and session timestamps."""
+    readers = []
+    selected = []
+    atr_values = []
+    detected = False
+    started = ""
+    completed = ""
+    for record in records:
+        if record.get("type") == "event":
+            message = record.get("message", "")
+            reader = record.get("reader")
+            if reader and reader not in readers:
+                readers.append(reader)
+            if message == "Reader selected" and reader and reader not in selected:
+                selected.append(reader)
+            if message == "Card detected":
+                detected = True
+            atr = record.get("card_ATR")
+            if atr and atr not in atr_values:
+                atr_values.append(atr)
+            if message == "Program started":
+                started = record.get("ts", "")
+            if message in ("Program ended", "Session completed"):
+                completed = record.get("ts", "")
+
+    return readers, selected, atr_values, detected, started, completed
+
+
+def preceding_selection(steps):
+    """Find the latest SELECT AID in the current application context."""
+    selection = None
+    for step in steps:
+        if step["kind"] == "event" or step["name"] == "SELECT PPSE":
+            selection = None
+        elif step["name"] == "SELECT AID":
+            selection = step["exchange"]
+    return selection

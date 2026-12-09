@@ -1,0 +1,17 @@
+{"type": "metadata", "description": "Physical Card in Contact Reader"}
+{"ts": "2026343_183729.950752", "type": "event", "message": "Program started"}
+{"ts": "2026343_183729.961388", "type": "event", "reader": "Alcor EMV Smartcard Reader"}
+{"ts": "2026343_183729.961437", "type": "event", "message": "Reader selected", "reader": "Alcor EMV Smartcard Reader"}
+{"ts": "2026343_183752.825312", "type": "event", "message": "Card detected"}
+{"ts": "2026343_183752.845781", "type": "event", "card_ATR": "3B F8 13 00 FF 91 01 31 FE 41 53 4C 4A 01 30 50 23 10 0D"}
+{"ts": "2026343_183752.845981", "type": "command", "transmit": "00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00"}
+{"ts": "2026343_183752.875911", "type": "response", "received": "6F 30 84 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 A5 1E BF 0C 1B 61 19 4F 07 A0 00 00 00 03 10 10 50 0B 56 49 53 41 20 43 52 45 44 49 54 87 01 01", "sw1": "0x90", "sw2": "0x0"}
+{"ts": "2026343_183752.876454", "type": "command", "transmit": "00 A4 04 00 07 A0 00 00 00 03 10 10 00"}
+{"ts": "2026343_183752.901696", "type": "response", "received": "6F 20 84 07 A0 00 00 00 03 10 10 A5 15 50 0B 56 49 53 41 20 43 52 45 44 49 54 5F 2D 02 65 6E 87 01 01", "sw1": "0x90", "sw2": "0x0"}
+{"ts": "2026343_183752.902582", "type": "command", "transmit": "80 A8 00 00 02 83 00 00"}
+{"ts": "2026343_183752.958216", "type": "response", "received": "80 06 18 00 08 02 03 00", "sw1": "0x90", "sw2": "0x0"}
+{"ts": "2026343_183752.958782", "type": "command", "transmit": "00 B2 02 0C 00"}
+{"ts": "2026343_183752.982430", "type": "response", "received": "70 26 57 13 00 00 00 00 00 00 95 38 D2 81 22 01 90 30 07 61 00 12 0F 5F 20 0E 53 45 52 45 4E 41 2F 4D 41 52 4B 20 4A 20", "sw1": "0x90", "sw2": "0x0"}
+{"ts": "2026343_183752.982738", "type": "command", "transmit": "00 B2 03 0C 00"}
+{"ts": "2026343_183753.035773", "type": "response", "received": "70 7F 5A 08 44 00 66 53 36 96 95 38 5F 34 01 03 8E 10 00 00 00 00 00 00 00 00 42 01 1E 03 1F 03 42 03 9F 0D 05 10 40 84 88 00 9F 0E 05 00 00 00 00 00 9F 0F 05 10 40 9C 98 00 5F 24 03 28 12 31 5F 28 02 08 40 9F 07 02 FF 00 8C 15 9F 02 06 9F 03 06 9F 1A 02 95 05 5F 2A 02 9A 03 9C 01 9F 37 04 8D 19 8A 02 9F 02 06 9F 03 06 9F 1A 02 95 05 5F 2A 02 9A 03 9C 01 9F 37 04 91 08 9F 08 02 00 96", "sw1": "0x90", "sw2": "0x0"}
+{"ts": "2026343_183753.036348", "type": "event", "message": "Program ended"}

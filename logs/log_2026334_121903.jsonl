@@ -1,4 +1,0 @@
-{"ts": "2026334_121903.171674", "type": "event", "message": "Program started"}
-{"ts": "2026334_121903.181126", "type": "event", "reader": "ACS ACR1552 1S CL Reader PICC"}
-{"ts": "2026334_121903.181165", "type": "event", "reader": "ACS ACR1552 1S CL Reader SAM"}
-{"ts": "2026334_121903.181185", "type": "event", "message": "Reader selected", "reader": "ACS ACR1552 1S CL Reader PICC"}

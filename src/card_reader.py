@@ -1,19 +1,85 @@
 #!/usr/bin/env python
 # coding: utf-8
+"""
+EMV Contactless Card Reader.
 
-# Contactless Smart-Card Explorer
-# This program uses a contactless compatible reader to discover a payment card’s
-# applications, select one, and inspect its data.
-# It then supplies example terminal data to GET PROCESSING OPTIONS (GPO) and
-# displays the returned processing information and record locations. I
-# It does not read those records or implement a complete payment transaction.
-# Run the code in order with the reader connected.
-# Later code depends on earlier results and do not always stop automatically after a failed step;
-# check the displayed statuses before continuing.
-#  Re-running only part of the notebook can reuse older variables.
+This program communicates with contactless smart cards using
+the PC/SC interface and the Python pyscard library.
 
+The program initiates communication with the card, retrieves
+the Answer to Reset (ATR), selects the payment application,
+and exchanges Application Protocol Data Unit (APDU) commands
+and responses.
 
-from src.tlv_decoder import (
+The APDU exchanges are recorded in a JSON log file for
+subsequent analysis and visualization by the companion
+EMV Contactless Transaction Analyzer (app.py).
+
+Developed as part of DATA 440 - Automation and Workflow
+at William & Mary.
+
+Project Motivation
+------------------
+This project grew out of an interest in understanding how
+the embedded chips in payment cards communicate with merchant
+terminals and other card-reading devices.
+
+What appears to the consumer to be a relatively simple
+transaction, tapping a card against a payment terminal,
+actually involves a sophisticated exchange of information
+governed by international standards and payment network
+specifications.
+
+There is considerably more to a payment card than its card
+number and expiration date. The embedded chip is effectively
+a small computing device capable of storing and processing
+data, maintaining transaction counters, enforcing security
+requirements, and performing cryptographic operations.
+
+The interaction between the card and the terminal involves
+application discovery and selection, an exchange of terminal
+and card capabilities, cardholder verification requirements,
+transaction processing, risk management, and the generation
+of cryptographic data.
+
+Of particular interest is how the information exchanged
+between the card and the terminal can influence the manner
+in which a transaction is processed.
+
+The objective of this project is to make these otherwise
+largely invisible interactions observable and understandable
+by capturing, decoding, and examining the underlying
+communications.
+
+The complexity of this environment is reflected in the EMV
+specifications themselves. Book 3, Application Specification,
+Version 4.4, alone documents nearly 150 data object entries.
+When the contactless specifications, payment network-specific
+extensions, and issuer-specific data elements are considered,
+the number extends into the hundreds.
+
+Many of these data elements are themselves composed of
+multiple fields or individual bit settings, each carrying
+a specific meaning and potentially influencing the manner
+in which a transaction is processed.
+
+What appears to the consumer to be a simple tap of a card
+against a merchant terminal is, in reality, a sophisticated
+exchange of structured data between two computing devices.
+
+The project is intended as an educational and investigative
+tool rather than an implementation of a fully functional
+payment terminal.
+
+Usage
+-----
+From the repository root, start the recorder:
+
+    uv run python -m src.card_reader
+"""
+__author__ = "Mark J Serena"
+
+from src.decoder import (
     DOL_NAMES,
     find_tag,
     find_all,
@@ -24,6 +90,8 @@ from src.tlv_decoder import (
     build_dol_data,
     explain_gpo,
     parse_track2,
+    decode_afl,
+    sanitize_pan,
 )
 
 from smartcard.System import readers
@@ -35,15 +103,9 @@ from smartcard.scard import SCARD_LEAVE_CARD
 from ber_tlv.tlv import Tlv
 
 import sys
+from pathlib import Path
 from datetime import datetime as dt
 import json
-from pathlib import Path
-
-project_root = Path.cwd().parent
-sys.path.insert(0, str(project_root))
-
-print(Path.cwd())
-
 
 # Find a contactless card reader and connect to a payment card
 # This list readers, then identify contactless candidates by the substring
@@ -58,6 +120,7 @@ print(Path.cwd())
 
 
 def write_log(record_type, data):
+    """Write a JSONL record"""
     record = {
         "ts": dt.now().strftime("%Y%j_%H%M%S.%f"),
         "type": record_type,
@@ -121,7 +184,7 @@ try:
 
 except CardRequestTimeoutException:
     message = "No card detected within 5 minutes"
-    write_log({"error": message})
+    write_log("error", {"message": message})
     raise RuntimeError(message)
 
 print("Card detected. Reading application information...")
@@ -141,7 +204,8 @@ write_log("event", {"card_ATR": card_ATR})
 # An **Application Protocol Data Unit (APDU)** is a command or response message
 # used in card communication.
 # Here the notebook sends SELECT for `2PAY.SYS.DDF01`,
-# the Proximity Payment System Environment (PPSE), to discover advertised payment applications.
+# the Proximity Payment System Environment (PPSE), to discover advertised payment 
+# applications.
 # The code prints the outgoing command, response data, and status bytes.
 # `90 00` is the expected success status.
 # The response data is stored in `ppse_response`,
@@ -166,9 +230,14 @@ def transmit(apdu):
     # APDU command
     write_log("command", {"transmit": toHexString(apdu)})
     resp, status_byte_1, status_byte_2 = cardservice.connection.transmit(apdu)
+
+    # Response received
+    # See if it contains a PAN
+    # If it does mask it as needed
+    resp = sanitize_pan(resp)
     # APDU response
     write_log("response", {
-        "received": toHexString(resp),
+        "received": toHexString(sanitize_pan(resp)),
         "sw1": hex(status_byte_1),
         "sw2": hex(status_byte_2)
     })
@@ -201,13 +270,35 @@ def transmit(apdu):
 
     return data, status_byte_1, status_byte_2
 
+def select_passport():
+    """Attempt to select the ICAO electronic passport application."""
+
+    passport_aid = list(bytes.fromhex("A0 00 00 02 47 10 01"))
+
+    passport_select_apdu = [
+        0x00,
+        0xA4,
+        0x04,
+        0x0C,
+        len(passport_aid)
+    ] + passport_aid
+
+    print("Attempting to select electronic passport application.")
+
+    response, sw1, sw2 = transmit(passport_select_apdu)
+
+    print("Response:", toHexString(response))
+    print(f"Status: {sw1:02X} {sw2:02X}")
+
+    return response, sw1, sw2
 
 # APDU stands for Application Protocol Data Unit.
 # It’s the standard message format for talking to a smart card.
 # one APDU is one message, and the card’s reply is another.
 
-# Smart cards work on a strict question-and-answer basis. The card never sends anything on its own.
-# The program sends a command APDU, the card does the work, and it sends back a response APDU.
+# Smart cards work on a strict question-and-answer basis. The card never sends anything
+# on its own. The program sends a command APDU, the card does the work, and it sends 
+# back a response APDU.
 
 # Encode the directory name as the SELECT command data.
 ppse = list(b"2PAY.SYS.DDF01")
@@ -223,6 +314,34 @@ print("Response_from_Card: ", toHexString(ppse_response))
 print()
 print(f"Status: {status_byte_1:02X} {status_byte_2:02X}")
 
+# Verify successful SELECT PPSE
+if (status_byte_1, status_byte_2) != (0x90, 0x00):
+
+    status = f"{status_byte_1:02X} {status_byte_2:02X}"
+
+    print(f"Select PPSE failed: {status}")
+
+    if (status_byte_1, status_byte_2) == (0x6A, 0x82):
+        print("EMV payment application directory not found.")
+        print("This may be a non-payment contactless smart card.")
+        # Check to see if this is a US Passport
+        select_passport()
+        if (status_byte_1, status_byte_2) == (0x90, 0x00):
+            print("Appears to be a US Passport")
+
+    write_log("event", {
+        "message": "Program ended",
+        "reason": "SELECT PPSE unsuccessful",
+        "status": status
+    })
+
+    cardservice.connection.disconnect()
+    f.close()
+
+    print("Interaction ended. You may remove your card.")
+    print(f"Interaction saved to: {log_file_name}")
+
+    sys.exit(1)
 
 # **PPSE response structure** (contactless `2PAY.SYS.DDF01`).
 # Tags marked optional may be absent depending on the card.
@@ -379,7 +498,7 @@ print("Total PDOL data length:", sum(length for _, length in pdol_items))
 
 # Build terminal values and send GPO
 # The next cell defines example values:
-#   TTQ `36 00 00 00`,
+#   TTQ `34 00 00 00`,
 #   USD 1.00 authorised amount,
 #   zero other amount,
 #   USA/USD codes,
@@ -460,9 +579,7 @@ if aip:
 if afl:
     print("AFL entries (records to read next):")
 
-    for i in range(0, len(afl), 4):
-        sfi = afl[i] >> 3
-        first, last, oda = afl[i + 1:i + 4]
+    for sfi, first, last, oda in decode_afl(afl):
 
         print(
             f"  SFI {sfi}, records {first}-{last}, "
@@ -529,7 +646,7 @@ print("Interaction complete. You may remove your card.")
 
 print(f"Interaction saved to: {log_file_name}")
 
-print("To view this interaction from a log run this command:\n uv run python app.py")
+print("To view this interaction from a log run this command:\n uv run python main.py")
 print()
 print("If Explorer is already open, refresh the page.")
 print(f"Select {log_file_name} in the Logs tab.")
