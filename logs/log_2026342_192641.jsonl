@@ -1,4 +1,4 @@
-{"type": "metadata", "description": "Physical Card"}
+{"type": "metadata", "description": "Physical Card in Contacless Reader"}
 {"ts": "2026342_192641.899548", "type": "event", "message": "Program started"}
 {"ts": "2026342_192641.909222", "type": "event", "reader": "ACS ACR1552 1S CL Reader PICC"}
 {"ts": "2026342_192641.909267", "type": "event", "reader": "ACS ACR1552 1S CL Reader SAM"}
