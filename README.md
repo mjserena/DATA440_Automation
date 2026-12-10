@@ -374,9 +374,8 @@ An optional description can be added manually by inserting a metadata record on 
 Metadata describes the recording as a whole and does not require a timestamp. Illustrative dropdown entries:
 
 ```text
-log_2026339_193507.jsonl — VISA CREDIT — Physical Card
+log_2026339_193507.jsonl — VISA CREDIT — Physical Card in Contactless Reader
 log_2026339_193959.jsonl — VISA DEBIT — iPhone Apple Wallet
-log_2026339_201924.jsonl — US Passport
 ```
 
 Application labels and descriptions are optional and are appended independently. They do not change the filename. Refresh the browser after editing a log. Descriptions are particularly useful when comparing physical cards with mobile wallets because the application label alone does not establish the device type.
